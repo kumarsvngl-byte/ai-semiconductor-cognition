@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+sim_build/
+*.aux
+*.log
+*.out
+*.synctex.gz
+results/vcd_tmp/
+.env
+venv/
