@@ -8,3 +8,6 @@ sim_build/
 results/vcd_tmp/
 .env
 venv/
+
+parsetab.py
+parser.out
