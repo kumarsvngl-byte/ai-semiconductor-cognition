@@ -1,11 +1,11 @@
 {
   "E1": {
     "per_file": {
-      "dfx_wrapped_soc.v": {
+      "axi_interconnect.v": {
         "modules": [
-          "dfx_wrapped_soc"
+          "axi_interconnect"
         ],
-        "signal_decls": 16,
+        "signal_decls": 2,
         "always_sequential": 0,
         "always_combinational": 0,
         "method": "regex-fallback (ValueError)"
@@ -34,6 +34,15 @@
         ],
         "signal_decls": 5,
         "always_sequential": 1,
+        "always_combinational": 0,
+        "method": "regex-fallback (ValueError)"
+      },
+      "soc_tb.v": {
+        "modules": [
+          "soc_tb"
+        ],
+        "signal_decls": 10,
+        "always_sequential": 0,
         "always_combinational": 0,
         "method": "regex-fallback (ValueError)"
       },
@@ -75,24 +84,20 @@
       }
     },
     "totals": {
-      "files": 8,
-      "modules": 8,
-      "signal_decls": 58,
+      "files": 9,
+      "modules": 9,
+      "signal_decls": 54,
       "always_sequential": 6,
       "always_combinational": 0
     }
   },
   "E2": {
-    "nodes": 8,
+    "nodes": 9,
     "edges": 6,
     "top_degree": [
       [
         "soc_top",
         6
-      ],
-      [
-        "dfx_wrapped_soc",
-        1
       ],
       [
         "gpio",
@@ -103,13 +108,17 @@
         1
       ],
       [
-        "spi",
+        "soc_tb",
+        1
+      ],
+      [
+        "timer",
         1
       ]
     ],
     "edges_list": [
       [
-        "dfx_wrapped_soc",
+        "soc_tb",
         "soc_top"
       ],
       [
@@ -149,12 +158,59 @@
     "n_anomalous": 200
   },
   "E4": {
-    "corpus_files": 8,
-    "corpus_bytes": 3692,
-    "vocab_size": 255,
-    "corpus_tokens": 902,
-    "compression_tokens_per_byte": 0.24431202600216684,
+    "corpus_files": 9,
+    "corpus_bytes": 2993,
+    "vocab_size": 196,
+    "corpus_tokens": 735,
+    "compression_tokens_per_byte": 0.24557300367524224,
     "roundtrip_token_stable": true
+  },
+  "E5_windowed": {
+    "auc": 0.77505,
+    "detection_rate_at_95pct": 0.56,
+    "false_positive_rate": 0.08,
+    "per_kind_detection": {
+      "deadlock": 1.0,
+      "clock": 0.94,
+      "reset": 0.24,
+      "handshake": 0.06
+    },
+    "aggregate_per_kind_e3": {
+      "deadlock": 1.0,
+      "clock": 0.94,
+      "reset": 0.82,
+      "handshake": 0.04
+    }
+  },
+  "E6_bpe_sweep": {
+    "corpus_bytes": 2993,
+    "sweep": {
+      "100": {
+        "actual_vocab": 100,
+        "corpus_tokens": 1257,
+        "tokens_per_byte": 0.4199799532241898
+      },
+      "255": {
+        "actual_vocab": 255,
+        "corpus_tokens": 676,
+        "tokens_per_byte": 0.22586034079518877
+      },
+      "500": {
+        "actual_vocab": 261,
+        "corpus_tokens": 670,
+        "tokens_per_byte": 0.2238556632141664
+      },
+      "1000": {
+        "actual_vocab": 261,
+        "corpus_tokens": 670,
+        "tokens_per_byte": 0.2238556632141664
+      },
+      "2000": {
+        "actual_vocab": 261,
+        "corpus_tokens": 670,
+        "tokens_per_byte": 0.2238556632141664
+      }
+    }
   },
   "seed": 42
 }

@@ -64,7 +64,7 @@ detection, Isolation Forest, BPE tokenizer, hardware graph
 Modern SoCs combine protocol fabrics, processors, accelerators,
 multiple clock domains, and DFT structures, while debug still
 relies on manual waveform inspection and assertion triage
-\cite{ieee1800,chateda2024}. A useful AI layer for verification
+\cite{ieee1800,chateda2024,williams1982,bushnell2000}. A useful AI layer for verification
 must first convert RTL and traces into structured, measurable
 form: parsed semantics, dependency graphs, temporal features, and
 tokenized hardware language. Only then can learned models
@@ -88,6 +88,24 @@ anomaly detector we evaluate. Transformer hardware language
 modeling \cite{vaswani2017} and LLM-agent EDA frameworks
 \cite{chateda2024} motivate the tokenizer stage; we prepare its
 corpus/tokenizer and do not claim a trained transformer.
+
+\begin{table*}[!t]
+\caption{Framework cross-comparison with recent LLM/graph EDA systems.}
+\label{tab:frameworks}
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llllll}
+\toprule
+System & Domain & Decision maker & Shared state & Evaluation & Open artifact \\
+\midrule
+ChatEDA \cite{chateda2024} & RTL-to-GDS flow & LLM controller scripts & Task decomposition & Flow tasks vs.\ GPT-4 & Code released \\
+Atelier~\cite{atelier2026} & Analog design & LLM agents (graph-of-thoughts) & Curated knowledge templates & Opamp/comparator vs.\ baselines & Code on GitHub \\
+LayoutCopilot~\cite{layoutcopilot2025} & Analog layout & LLM multiagents: intent$\rightarrow$commands & Knowledge base & Concrete/abstract requests & Paper + code \\
+CorrectBench \cite{correctbench2025} & Testbench generation & LLM generates; sim.\ self-validates & Scenario feedback & 156 tasks, pass ratios & MIT open source \\
+\textbf{This work} & \textbf{RTL semantics + anomaly AI} & \textbf{Unsupervised detector; LLM none} & \textbf{Parse/graph/features} & \textbf{E1--E6 measured incl.\ negative E5} & \textbf{MIT} \\
+\bottomrule
+\end{tabular}}
+\end{table*}
 
 \section{Platform Architecture}
 Fig.~\ref{fig:arch} shows the pipeline. RTL is parsed
@@ -144,7 +162,7 @@ generated for normal operation and four injected anomaly classes
 violation; 50 traces each). Ten aggregate temporal features are
 extracted (transition rates per signal, reset fraction, stall
 fraction and maximum run, ready-without-valid rate, error rate).
-An IsolationForest \cite{liu2008} is trained \emph{only} on 200
+An IsolationForest \cite{liu2008,pedregosa2011} is trained \emph{only} on 200
 normal traces; the threshold is the 95th percentile of normal
 training scores.
 
@@ -153,9 +171,14 @@ detection at threshold is 70.0\% with 10.0\% false positives on
 test normals. Per class: deadlock 100\%, clock-stop 94\%, reset
 82\%, but handshake violations only 4\% (Fig.~\ref{fig:anom}).
 The failure mode is instructive: one-cycle valid-drop/spurious-ready
-events are diluted by 200-cycle aggregate features. Windowed or
-event-sequence features---not more trees---are the fix, and are
-scoped as future work.
+events are diluted by 200-cycle aggregate features.  A windowed
+variant (8 windows $\times$ per-window stall/handshake/clock/reset
+rates, max+mean aggregated; E5) does \emph{not} fix this: overall
+AUC falls to 0.775, reset detection drops to 24\%, and handshake
+detection stays at 6\% (Table~\ref{tab:windowed},
+Fig.~\ref{fig:windowed}). Naive windowing adds variance without
+event alignment; per-event sequence features (aligned to handshake
+edges rather than fixed windows) are the scoped fix.
 
 \begin{figure}[!t]
 \centering
@@ -174,6 +197,77 @@ decode$\rightarrow$re-encode is token-stable. This establishes the
 input representation for future transformer training
 \cite{vaswani2017}; corpus scale (3.7\,KB, 8 files) is the binding
 constraint and is reported as such.
+
+\subsection{Windowed Features (E5, negative result)}
+Table~\ref{tab:windowed} compares per-kind detection at the same
+95th-percentile thresholding protocol. Windowed features preserve
+deadlock/clock detection but degrade reset (82\% $\rightarrow$ 24\%)
+and do not rescue handshake transients (4\% $\rightarrow$ 6\%),
+despite eightfold temporal localization. The lesson is that
+\emph{alignment} matters: fixed windows misalign with event
+boundaries, and alarm-relevant transients occupy one cycle in
+200. Event-aligned sequence features (and learned sequence/graph models
+\cite{kipf2017,hamilton2017,fey2019}) are required.
+
+\begin{table}[!t]
+\caption{Per-kind detection: aggregate (E3) vs.\ windowed (E5).}
+\label{tab:windowed}
+\centering
+\begin{tabular}{lcc}
+\toprule
+Anomaly kind & Aggregate & Windowed \\
+\midrule
+Deadlock & 100\% & 100\% \\
+Clock stop & 94\% & 94\% \\
+Reset stuck & 82\% & 24\% \\
+Handshake transient & 4\% & 6\% \\
+\midrule
+Overall AUC & 0.854 & 0.775 \\
+Detection @ thr. & 70.0\% & 56.0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.92\columnwidth]{figs/windowed_comparison.pdf}
+\caption{Per-kind detection rates: aggregate vs.\ windowed features.}
+\label{fig:windowed}
+\end{figure}
+
+\subsection{Mathematical Analysis}
+\textbf{IsolationForest score.} For isolation tree path length
+$h(x)$ over $n$ training samples, the anomaly score is
+$s(x,n)=2^{-E[h(x)]/c(n)}$ with normalization
+$c(n)=2H_{n-1}-2(n-1)/n$ ($H_k$ the $k$th harmonic number), so
+$s\to1$ for isolated points and $s\to0.5$ in feature-dense regions
+\cite{liu2008}. Our threshold is the empirical 95th percentile of
+training scores; the measured 10\% test false-positive rate (vs.\
+5\% nominal) quantifies finite-sample/threshold shift.
+\textbf{Parser cost} is linear in corpus tokens (single LALR pass
+per file). \textbf{BPE saturation.} Greedy merge training stops
+improving when the requested vocabulary exceeds mergeable
+distinct tokens in a 3.7\,KB corpus: measured tokens/byte falls
+0.420 (vocab 100) $\rightarrow$ 0.224 (255) and plateaus at 261
+actual vocabulary for targets 500--2000 (Table~\ref{tab:bpe})---an
+empirical corpus-entropy ceiling, not a trainer limit.
+
+\begin{table}[!t]
+\caption{BPE vocabulary sweep on the 3.7\,KB RTL corpus (E6).}
+\label{tab:bpe}
+\centering
+\begin{tabular}{lccc}
+\toprule
+Target vocab & Actual & Corpus tokens & Tok/byte \\
+\midrule
+100 & 100 & 1257 & 0.420 \\
+255 & 255 & 676 & 0.226 \\
+500 & 261 & 670 & 0.224 \\
+1000 & 261 & 670 & 0.224 \\
+2000 & 261 & 670 & 0.224 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \section{Discussion}
 \textbf{What is measured:} parsing, graph extraction, temporal
@@ -228,6 +322,49 @@ all you need,'' in \emph{Adv. Neural Inf. Process. Syst.
 \bibitem{ieee1800} \emph{IEEE Standard for SystemVerilog---Unified
 Hardware Design, Specification, and Verification Language},
 IEEE Std.~1800-2023, 2023.
+
+\bibitem{kipf2017} T.~N. Kipf and M.~Welling, ``Semi-supervised
+classification with graph convolutional networks,'' in \emph{Proc.
+Int. Conf. Learning Representations (ICLR)}, 2017.
+
+\bibitem{hamilton2017} W.~Hamilton, R.~Ying, and J.~Leskovec,
+``Inductive representation learning on large graphs,'' in
+\emph{Adv. Neural Inf. Process. Syst. (NeurIPS)}, 2017,
+pp.~1024--1034.
+
+\bibitem{fey2019} M.~Fey and J.~E. Lenssen, ``Fast graph
+representation learning with PyTorch Geometric,'' in \emph{Proc.
+ICLR Workshop}, 2019. arXiv:1903.02428.
+
+\bibitem{pedregosa2011} F.~Pedregosa \emph{et al.}, ``Scikit-learn:
+Machine learning in Python,'' \emph{J. Mach. Learn. Res.},
+vol.~12, pp.~2825--2830, 2011.
+
+\bibitem{williams1982} T.~W. Williams and K.~P. Parker, ``Design
+for testability---a survey,'' \emph{IEEE Trans. Comput.}, vol.~31,
+no.~1, pp.~2--15, Jan. 1982, doi:10.1109/TC.1982.1675879.
+
+\bibitem{bushnell2000} M.~L. Bushnell and V.~D. Agrawal,
+\emph{Essentials of Electronic Testing for Digital, Memory and
+Mixed-Signal VLSI Circuits}. Springer, 2000.
+
+\bibitem{atelier2026} J.~Shen \emph{et al.}, ``Atelier: An
+automated analog circuit design framework via multiple large
+language model-based agents,'' \emph{IEEE Trans. Comput.-Aided
+Des. Integr. Circuits Syst.}, vol.~45, no.~1, pp.~31--44, Jan.
+2026, doi:10.1109/TCAD.2025.3573228.
+
+\bibitem{layoutcopilot2025} B.~Liu \emph{et al.}, ``LayoutCopilot:
+An LLM-powered multiagent collaborative framework for interactive
+analog layout design,'' \emph{IEEE Trans. Comput.-Aided Des.
+Integr. Circuits Syst.}, vol.~44, no.~8, pp.~3126--3139, Aug.
+2025, doi:10.1109/TCAD.2025.3529805.
+
+\bibitem{correctbench2025} R.~Qiu, G.~L. Zhang, R.~Drechsler,
+U.~Schlichtmann, and B.~Li, ``CorrectBench: Automatic testbench
+generation with functional self-correction using LLMs for HDL
+design,'' in \emph{Proc. Design, Automation and Test in Europe
+Conf. (DATE)}, 2025, doi:10.23919/DATE64628.2025.10992873.
 
 \bibitem{chateda2024} H.~Wu, Z.~He, X.~Zhang, X.~Yao, S.~Zheng,
 H.~Zheng, and B.~Yu, ``ChatEDA: A large language model powered

@@ -39,6 +39,8 @@ tectonic main.tex                    # or: pdflatex main.tex
 - Dependency graph: 8 nodes, 6 detected instantiation edges
 - IsolationForest (normal-only training): AUC 0.854; detection@95th-pct threshold: deadlock 100%, clock 94%, reset 82%, handshake transients 4% (documented limitation)
 - BPE tokenizer: 255-token vocab on 3.7 KB corpus, 0.244 tokens/byte, decode round-trip token-stable
+- Windowed features (E5, negative result): AUC 0.775 vs aggregate 0.854; handshake transients remain ~6% — event-aligned features needed
+- BPE sweep (E6): vocab saturates at 261 actual tokens (targets 500–2000 identical; corpus-size ceiling)
 
 Related main repository (deterministic-core DFx agentic architecture):
 https://github.com/kumarsvngl-byte/soc-dfx-agentic-ai

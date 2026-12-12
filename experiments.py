@@ -236,12 +236,109 @@ def e4_tokenizer():
             "roundtrip_token_stable": bool(roundtrip_ok)}
 
 
+def windowed_features(tr, windows=8):
+    """Per-window aggregates (max+mean) so transient events are not diluted."""
+    n = len(tr["clk"])
+    wlen = n // windows
+    per_win = []
+    for w in range(windows):
+        seg = slice(w * wlen, (w + 1) * wlen)
+        stall = sum(1 for t in range(w * wlen, (w + 1) * wlen)
+                    if tr["valid"][t] and not tr["ready"][t]) / wlen
+        hs_wo = sum(1 for t in range(max(1, w * wlen), (w + 1) * wlen)
+                    if tr["ready"][t] and not tr["valid"][t]
+                    and not tr["ready"][t - 1])
+        clk_tr = sum(1 for t in range(w * wlen + 1, (w + 1) * wlen)
+                     if tr["clk"][t] != tr["clk"][t - 1]) / wlen
+        rst_fr = sum(tr["rst"][seg]) / wlen
+        per_win.append([stall, hs_wo, clk_tr, rst_fr])
+    per_win = np.array(per_win, dtype=float)
+    return list(per_win.max(axis=0)) + list(per_win.mean(axis=0))
+
+
+def e5_windowed_vs_aggregate(e3):
+    """E5: windowed features vs aggregate (E3) per-kind detection."""
+    from sklearn.ensemble import IsolationForest
+    from sklearn.metrics import roc_auc_score
+    rng = random.Random(44)
+    Xtr = [windowed_features(gen_trace(rng)) for _ in range(200)]
+    Xnorm = [windowed_features(gen_trace(rng)) for _ in range(100)]
+    kinds = ["deadlock", "clock", "reset", "handshake"]
+    Xa, ya = [], []
+    for k in kinds:
+        for _ in range(50):
+            Xa.append(windowed_features(gen_trace(rng, anomaly=k)))
+            ya.append(k)
+    clf = IsolationForest(n_estimators=200, contamination=0.05,
+                          random_state=SEED)
+    clf.fit(Xtr)
+    thr = float(np.percentile(-clf.score_samples(Xtr), 95))
+    s_norm = -clf.score_samples(Xnorm)
+    s_anom = -clf.score_samples(Xa)
+    auc = float(roc_auc_score([0] * len(s_norm) + [1] * len(s_anom),
+                              list(s_norm) + list(s_anom)))
+    per_kind = {k: float(np.mean([s > thr for s in s_anom[i * 50:(i + 1) * 50]]))
+                for i, k in enumerate(kinds)}
+    # comparison figure: aggregate (E3) vs windowed (E5) per kind
+    agg = e3["per_kind_detection"]
+    fig, ax = plt.subplots(figsize=(6.2, 3.8))
+    x = np.arange(len(kinds))
+    ax.bar(x - 0.2, [agg[k] * 100 for k in kinds], width=0.4,
+           label="aggregate features (E3)")
+    ax.bar(x + 0.2, [per_kind[k] * 100 for k in kinds], width=0.4,
+           label="windowed features (E5)")
+    ax.set_xticks(x)
+    ax.set_xticklabels(kinds)
+    ax.set_ylabel("detection rate (%)")
+    ax.set_ylim(0, 105)
+    ax.grid(True, axis="y", alpha=0.3)
+    ax.legend(fontsize=8)
+    ax.set_title("Anomaly detection by kind: aggregate vs windowed features")
+    fig.tight_layout()
+    fig.savefig(FIGS / "windowed_comparison.pdf")
+    fig.savefig(FIGS / "windowed_comparison.png", dpi=300)
+    plt.close(fig)
+    out = {"auc": auc,
+           "detection_rate_at_95pct": float(np.mean([s > thr for s in s_anom])),
+           "false_positive_rate": float(np.mean([s > thr for s in s_norm])),
+           "per_kind_detection": per_kind,
+           "aggregate_per_kind_e3": agg}
+    print("E5 windowed:", out)
+    return out
+
+
+def e6_bpe_sweep():
+    """E6: BPE vocab target sweep on the RTL corpus."""
+    from tokenizers import Tokenizer
+    from tokenizers.models import BPE
+    from tokenizers.pre_tokenizers import Whitespace
+    from tokenizers.trainers import BpeTrainer
+    corpus_text = "\n".join(p.read_text() for p in RTL_FILES)
+    nbytes = len(corpus_text.encode())
+    out = {}
+    for target in (100, 255, 500, 1000, 2000):
+        tok = Tokenizer(BPE(unk_token="[UNK]"))
+        tok.pre_tokenizer = Whitespace()
+        tok.train([str(p) for p in RTL_FILES],
+                  BpeTrainer(vocab_size=target, min_frequency=1,
+                             special_tokens=["[UNK]"]))
+        ntok = len(tok.encode(corpus_text).ids)
+        out[str(target)] = {"actual_vocab": tok.get_vocab_size(),
+                            "corpus_tokens": ntok,
+                            "tokens_per_byte": ntok / nbytes}
+    print("E6 BPE sweep:", out)
+    return {"corpus_bytes": nbytes, "sweep": out}
+
+
 def main():
     e1 = e1_semantic_parse()
     e2 = e2_dependency_graph()
     e3 = e3_anomaly()
     e4 = e4_tokenizer()
-    out = {"E1": e1, "E2": e2, "E3": e3, "E4": e4, "seed": SEED}
+    e5 = e5_windowed_vs_aggregate(e3)
+    e6 = e6_bpe_sweep()
+    out = {"E1": e1, "E2": e2, "E3": e3, "E4": e4, "E5_windowed": e5,
+           "E6_bpe_sweep": e6, "seed": SEED}
     (RES / "summary.json").write_text(json.dumps(out, indent=2))
     print(json.dumps({"E1_totals": e1["totals"], "E2_nodes_edges": [e2["nodes"], e2["edges"]],
                       "E3_auc": e3["auc"], "E4": e4}, indent=2))
