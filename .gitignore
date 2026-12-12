@@ -11,3 +11,5 @@ venv/
 
 parsetab.py
 parser.out
+# unpublished manuscript/figure PDFs (build locally)
+*.pdf

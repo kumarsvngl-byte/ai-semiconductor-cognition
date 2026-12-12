@@ -11,7 +11,7 @@ Code and data: this repository (MIT; manuscript CC BY 4.0) — see `LICENSE`.
 
 ## Contents
 
-- `main.tex`, `main.pdf` — manuscript
+- `main.tex` — manuscript source (build the PDF locally; PDFs are not published to GitHub)
 - `experiments.py` — seeded, reproducible experiments (-> `results/`, `figs/`)
 - `architecture.svg`, `figs/` — figures (incl. confusion/accuracy plots)
 - `results/summary.json` — measured results behind every table
